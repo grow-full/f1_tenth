@@ -1,0 +1,52 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "ROS 2 Launch als_ros mcl",
+            "type": "ros2",
+            "request": "launch",
+            "target": "${workspaceFolder}/src/localization/f1_localization/als_ros/launch/mcl.launch.py",
+            "preLaunchTask": "build all packages"
+        },
+        {
+            "name": "ROS 2 Launch als_ros mcl2",
+            "type": "ros2",
+            "request": "launch",
+            "target": "${workspaceFolder}/install/als_ros/share/als_ros/launch/mcl.launch.py",
+            "preLaunchTask": "build all packages"
+        },
+        {
+            "name": "mocap",
+            "type": "ros2",
+            "request": "launch",
+            "target": "${workspaceFolder}/src/localization/mocap_localization/launch/mocap_localization.launch.py",
+            "preLaunchTask": "build all packages"
+        },
+        {
+            "name": "mocap2",
+            "type": "ros2",
+            "request": "launch",
+            "target": "${workspaceFolder}/install/mocap_localization/share/mocap_localization/launch/mocap_localization.launch.py",
+            "preLaunchTask": "build all packages"
+        },
+    ]
+}
+// {
+//     "version": "0.2.0", 
+//     "configurations": [
+//       {
+//         "name": "f1_mpc",
+//         "type": "ros",
+//         "request": "launch",
+//         "preLaunchTask": "build all packages",
+//         "target": "${workspaceFolder}/install/f1_mpc/share/f1_mpc/launch/map1_mpcc.launch.py"
+//       },
+//       {
+//         "name": "predictor",
+//         "type": "ros",
+//         "request": "launch",
+//         "preLaunchTask": "build all packages",
+//         "target": "${workspaceFolder}/install/predictor/share/predictor/launch/predictor.launch.py"
+//       }
+//     ]
+// }

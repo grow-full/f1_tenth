@@ -1,0 +1,33 @@
+{
+  "configurations": [
+    {
+      "browse": {
+        "databaseFilename": "${default}",
+        "limitSymbolsToIncludedHeaders": false
+      },
+      "includePath": [
+        "/usr/include/**",
+        "/usr/local/share/**",
+        "/usr/local/include/**",
+        "/opt/ros/humble/include/**",
+        "/home/a/f1tenth_ws/install/vesc_driver/include/**",
+        "/home/a/f1tenth_ws/install/vesc_ackermann/include/**",
+        "/home/a/f1tenth_ws/install/vesc_msgs/include/**",
+        "/home/a/f1tenth_ws/install/f1_msgs/include/**",
+        "/home/a/f1tenth_ws/install/predictor/include/**",
+        "/home/a/f1tenth_ws/install/control_msgs/include/**",
+        "/home/a/f1tenth_ws/src/control/f1tenth_mpc_control/include/**",
+        "/home/a/f1tenth_ws/src/driver/lidar/include/**",
+        "/home/a/f1tenth_ws/src/driver/motor/vesc_ackermann/include/**",
+        "/home/a/f1tenth_ws/src/driver/motor/vesc_driver/include/**",
+        "/home/a/f1tenth_ws/src/localization/include/**"
+      ],
+      "name": "ROS",
+      "intelliSenseMode": "gcc-x64",
+      "compilerPath": "/usr/bin/gcc",
+      "cStandard": "gnu11",
+      "cppStandard": "c++14"
+    }
+  ],
+  "version": 4
+}
