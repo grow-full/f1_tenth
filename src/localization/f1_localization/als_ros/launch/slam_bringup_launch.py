@@ -19,6 +19,13 @@ def generate_launch_description():
         ],
     )
 
+    tf_publisher = Node(
+        package="f1tenth_stack",
+        executable="tf_publisher",
+        name="tf_publisher",
+        output="screen",
+    )
+
     # 서비스 제공 노드 (필수)
     map_saver_server = Node(
         package="nav2_map_server",
@@ -56,6 +63,7 @@ def generate_launch_description():
 
     return LaunchDescription([
         slam,
+        tf_publisher,
         map_saver_server,
         autosaver,
         lifecycle_manager

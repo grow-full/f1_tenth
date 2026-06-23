@@ -140,6 +140,13 @@ private:
     double amclRandomParticlesRate_, effectiveSampleSize_;
     int maxLikelihoodParticleIdx_;
 
+    // dead reckoning mode switching
+    bool dead_reckoning_mode_;
+    int bad_count_;
+    int good_count_;
+    double likelihood_baseline_;
+    bool baseline_ready_;
+
     // other parameters
     std::shared_ptr<tf2_ros::TransformBroadcaster> tfBroadcaster_;
     std::unique_ptr<tf2_ros::Buffer> tfBuffer_;
@@ -186,6 +193,76 @@ private:
     double M2_;
 
 
+    bool isDeadReckoningMode(void) {
+    return dead_reckoning_mode_;
+}
+
+void updateLocalizationMode(void) {
+    if (averageLikelihood_ <= 0.0 || std::isnan(averageLikelihood_)) {
+        return;
+    }
+
+    if (!baseline_ready_) {
+        likelihood_baseline_ = averageLikelihood_;
+        baseline_ready_ = true;
+        return;
+    }
+
+    if (!dead_reckoning_mode_) {
+        if (averageLikelihood_ < likelihood_baseline_ * 0.3) {
+            bad_count_++;
+        } else {
+            if (bad_count_ > 0) {
+                bad_count_--;
+            }
+
+            likelihood_baseline_ =
+                0.99 * likelihood_baseline_
+                + 0.01 * averageLikelihood_;
+        }
+
+        if (bad_count_ >= 5) {
+            dead_reckoning_mode_ = true;
+            good_count_ = 0;
+
+            RCLCPP_WARN(
+                this->get_logger(),
+                "Switch to DEAD_RECKONING mode. averageLikelihood=%e baseline=%e",
+                averageLikelihood_,
+                likelihood_baseline_
+            );
+        }
+    } 
+
+    else {
+    double check_likelihood =
+        calculateCurrentPoseScanLikelihoodForCheck();
+
+    RCLCPP_INFO(
+        this->get_logger(),
+        "DR check likelihood = %f, good_count = %d",
+        check_likelihood,
+        good_count_
+    );
+
+    if (check_likelihood > -5.0) {
+        good_count_++;
+    } else {
+        good_count_ = 0;
+    }
+
+    if (good_count_ >= 10) {
+        dead_reckoning_mode_ = false;
+        bad_count_ = 0;
+
+        RCLCPP_INFO(
+            this->get_logger(),
+            "Return to NORMAL_MCL mode. check_likelihood=%f",
+            check_likelihood
+            );
+        }
+    }
+}
 
    public:
     // inline setting functions
@@ -243,6 +320,12 @@ private:
         gotScan_(false),
         gotImu_(false),
         gotOdom_(false),
+        bad_count_(0),
+        good_count_(0),
+        likelihood_baseline_(0.0),
+        baseline_ready_(false),
+        isInitialized_(true),
+        canUpdateScan_(true),
         scanMightInvalid_(false),
         isInitialized_(true),
         canUpdateScan_(true),
@@ -655,8 +738,7 @@ private:
         RCLCPP_INFO(this->get_logger(), "MCL is ready to perform\n");
     }
 
-    void updateParticlesByMotionModel(void) {
-        double deltaX = deltaX_;
+    void updateParticlesByMotionModel(void) { //odom 기반 위치추정
         double deltaY = deltaY_;
         double deltaDist = deltaDist_;
         double deltaYaw = deltaYaw_;
@@ -772,7 +854,10 @@ private:
     }
 
     void calculateLikelihoodsByMeasurementModel(void) { //라이다측정을 기준으로 각 파티클이 얼마나 맞는지 점수를 계산한다
-        if (scanMightInvalid_)
+         if (dead_reckoning_mode_)
+            return;
+
+         if (scanMightInvalid_)
             return;
 
         if (rejectUnknownScan_ && (measurementModelType_ == 0 || measurementModelType_ == 1))
@@ -864,7 +949,75 @@ private:
         // std::cout << "maxLikelihood (최대 가능도) = " << maxLikelihood_ << std::endl;
     }
 
+    double calculateCurrentPoseScanLikelihoodForCheck(void) {
+    if (scanMightInvalid_) {
+        return 0.0;
+    }
+
+    double xo = baseLink2Laser_.getX();
+    double yo = baseLink2Laser_.getY();
+    double yawo = baseLink2Laser_.getYaw();
+
+    double yaw = mclPose_.getYaw();
+
+    double sensorX = xo * cos(yaw) - yo * sin(yaw) + mclPose_.getX();
+    double sensorY = xo * sin(yaw) + yo * cos(yaw) + mclPose_.getY();
+    double sensorYaw = yawo + yaw;
+
+    Pose sensorPose(sensorX, sensorY, sensorYaw);
+
+    double log_likelihood = 0.0;
+    int used_count = 0;
+
+    for (int i = 0; i < (int)scan_.ranges.size(); i += scanStep_) {
+        double range = scan_.ranges[i];
+
+        if (range < scan_.range_min || scan_.range_max < range) {
+            continue;
+        }
+
+        double rangeAngle =
+            (double)i * scan_.angle_increment + scan_.angle_min;
+
+        double p;
+
+        if (measurementModelType_ == 0) {
+            p = calculateLikelihoodFieldModel(
+                sensorPose,
+                range,
+                rangeAngle
+            );
+        } else if (measurementModelType_ == 1) {
+            p = calculateBeamModel(
+                sensorPose,
+                range,
+                rangeAngle
+            );
+        } else {
+            p = calculateClassConditionalMeasurementModel(
+                sensorPose,
+                range,
+                rangeAngle
+            );
+        }
+
+        if (p > 0.0 && !std::isnan(p)) {
+            log_likelihood += log(p);
+            used_count++;
+        }
+    }
+
+    if (used_count == 0) {
+        return 0.0;
+    }
+
+    return log_likelihood / (double)used_count;
+    }
+
     void calculateLikelihoodsByDecisionModel(void) {       
+        if (dead_reckoning_mode_)
+            return;
+
         if (scanMightInvalid_)
             return;
 
@@ -905,9 +1058,14 @@ private:
         maxLikelihood_ = max;
         maxLikelihoodParticleIdx_ = maxIdx;
         reliability_ = reliabilities_[maxIdx];
+
+        updateLocalizationMode();
     }
 
     void calculateGLSampledPosesLikelihood(void) {
+        if (dead_reckoning_mode_)
+            return;
+
         if (!useGLPoseSampler_)
             return;
         if (scanMightInvalid_)
@@ -1050,8 +1208,12 @@ private:
     }
 
     void calculateAMCLRandomParticlesRate(void) {   //로컬라이제이션이 망가질 때, 랜덤 파티클을 얼마나 섞을지 결정
+        if (dead_reckoning_mode_)
+            return;
+
         if (!useAugmentedMCL_)
             return;
+
         if (scanMightInvalid_)
             return;
         omegaSlow_ += alphaSlow_ * (averageLikelihood_ - omegaSlow_);   //지수 이동 평균
@@ -1062,6 +1224,9 @@ private:
     }
 
     void calculateEffectiveSampleSize(void) {   //가중치 정규화 -> 유효샘플 계산 : 리샘플링(확률에 비례해서 뽑는 과정) 할지말지 결정시 사용
+        if (dead_reckoning_mode_)
+            return;
+
         if (scanMightInvalid_)
             return;
 
@@ -1090,7 +1255,11 @@ private:
     }
 
     void estimatePose(void) {
+        if (dead_reckoning_mode_)
+            return;
+
         static FILE *fp;
+    
         if (fp == NULL && writePose_) {
             fp = fopen(poseLogFile_.c_str(), "w");
             if (fp == NULL) {
@@ -1142,6 +1311,9 @@ private:
     }
 
     void resampleParticles(void) {
+        if (dead_reckoning_mode_)
+            return;
+
         if (scanMightInvalid_)
             return;
 

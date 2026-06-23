@@ -67,7 +67,7 @@ public:
         RCLCPP_INFO(this->get_logger(), "mocap_pose_publisher started. Subscribing: %s, Publishing: /mocap_pose", input_topic.c_str());
     }
 private:
-    void callback(const mocap4r2_msgs::msg::RigidBodies::SharedPtr msg) {
+    void callback(const mocap4r2_msgs::msg::RigidBodies::SharedPtr msg)` {
         if (msg->rigidbodies.empty()) {
             // RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "No rigidbodies in message.");
             return;
